@@ -1,4 +1,11 @@
-﻿const TITLES = {
+﻿
+function getCfgValue(key, defaultVal) {
+  const rows = document.querySelectorAll('#mant-cfg-table tbody tr');
+  for (const row of rows) {    const tds = row.querySelectorAll('td');
+    if (tds[0]?.textContent.trim() === key) return tds[1]?.textContent.trim() || defaultVal;
+  }
+  return defaultVal;
+}const TITLES = {
   inicio:'Inicio', 'kasnet-digital':'Kasnet Digital', wallet:'Wallet',
   'kasnet-pos':'Kasnet POS', reporting:'Reporting',
   'sistema-comprobantes':'Sistema de Comprobantes',
@@ -139,7 +146,9 @@ document.getElementById('loteModal').addEventListener('click',e=>{ if(e.target.i
 // -"?-"?-"? Flujo Nuevo lote: paso 0 (reglas) -"?-"?-"?
 let _nlmFile = null;
 function openNuevoLote(){
-  document.getElementById('rulesModal').classList.add('open');
+  resetNuevoLoteModal();
+  document.getElementById('nlm-drw-overlay').classList.add('open');
+  document.getElementById('nlm-drw').classList.add('open');
 }
 function closeRulesModal(){
   document.getElementById('rulesModal').classList.remove('open');
@@ -150,6 +159,20 @@ function selectRule(row){
   row.querySelector('input[type="radio"]').checked = true;
 }
 function openNuevoLoteFromRules(){
+  // Cargar parámetros de clasificación desde la tabla de configuración
+  const setChk = (id, val) => { const el=document.getElementById(id); if(el) el.checked = (val==='true'); };
+  setChk('rule-emitirFactura', getCfgValue('CLASIF_EMITIR_FACTURAS', 'true'));
+  setChk('rule-emitirBoleta',  getCfgValue('CLASIF_EMITIR_BOLETAS',  'false'));
+  setChk('seg-plata',          getCfgValue('CLASIF_SEG_PLATA',        'true'));
+  setChk('seg-base',           getCfgValue('CLASIF_SEG_BASE',         'false'));
+  // Cargar parámetros de detracción desde la tabla de configuración
+  const setVal = (id, val) => { const el=document.getElementById(id); if(el) el.value=val; };
+  setVal('rule-umbral',     getCfgValue('DETRAC_UMBRAL_PEN',     '700'));
+  setVal('rule-pctBase',    getCfgValue('DETRAC_PCT_BASE',        '90'));
+  setVal('rule-pctDet',     getCfgValue('DETRAC_PCT_DETRACCION',  '10'));
+  setVal('rule-codDet',     getCfgValue('DETRAC_CODIGO',          '024'));
+  setVal('rule-metodoPago', getCfgValue('DETRAC_METODO_PAGO',     '005'));
+  setVal('rule-leyenda',    getCfgValue('DETRAC_LEYENDA',         '2006'));
   closeRulesModal();
   resetNuevoLoteModal();
   document.getElementById('nuevoLoteModal').classList.add('open');
@@ -158,7 +181,8 @@ document.getElementById('rulesModal').addEventListener('click', e => {
   if(e.target.id === 'rulesModal') closeRulesModal();
 });
 function closeNuevoLote(){
-  document.getElementById('nuevoLoteModal').classList.remove('open');
+  document.getElementById('nlm-drw-overlay').classList.remove('open');
+  document.getElementById('nlm-drw').classList.remove('open');
 }
 function resetNuevoLoteModal(){
   _nlmFile = null;
@@ -199,11 +223,17 @@ function continueNuevoLote(){
   document.getElementById('nlm-s2-name').textContent = name;
   document.getElementById('nlm-s2-size').textContent = size;
   document.getElementById('nlm-step1').style.display = 'none';
-  document.getElementById('nlm-step2').classList.remove('d-none');
+  document.getElementById('nlm-step2').classList.remove('d-none')
+  document.getElementById('nlm-footer-s1').classList.add('d-none');
+  document.getElementById('nlm-footer-s2').classList.remove('d-none');;
+  // Cargar reglas aplicadas desde la tabla de configuración
+  _loadRulesSummary();
 }
 function backToStep1(){
   document.getElementById('nlm-step2').classList.add('d-none');
   document.getElementById('nlm-step1').style.display = 'block';
+  document.getElementById('nlm-footer-s2').classList.add('d-none');
+  document.getElementById('nlm-footer-s1').classList.remove('d-none');
   resetNuevoLoteModal();
 }
 function runClasificacion(){
@@ -225,7 +255,8 @@ function runClasificacion(){
   if(pctEl)   pctEl.textContent   = '0%';
 
   closeNuevoLote();
-  document.getElementById('clasifModal').classList.add('open');
+  document.getElementById('clsf-drw-overlay').classList.add('open');
+  document.getElementById('clsf-drw').classList.add('open');
 
   // animación de progreso
   let pct = 0;
@@ -251,7 +282,8 @@ function runClasificacion(){
   }, 200);
 }
 function closeClasifModal(){
-  document.getElementById('clasifModal').classList.remove('open');
+  document.getElementById('clsf-drw-overlay').classList.remove('open');
+  document.getElementById('clsf-drw').classList.remove('open');
 }
 function showToast(message){
   const c = document.getElementById('toast-container');
@@ -269,12 +301,8 @@ function removeToast(t){
   t.classList.add('toast-out');
   setTimeout(() => t.remove(), 350);
 }
-document.getElementById('clasifModal').addEventListener('click', e=>{
-  if(e.target.id==='clasifModal') closeClasifModal();
-});
-document.getElementById('nuevoLoteModal').addEventListener('click', e=>{
-  if(e.target.id === 'nuevoLoteModal') closeNuevoLote();
-});
+
+
 
 // -"?-"?-"? Select all -"?-"?-"?
 function toggleAll(cls, on){ document.querySelectorAll('.'+cls).forEach(c=>c.checked=on); }
@@ -284,7 +312,7 @@ function initLotesPagination(){
   let page = 1;
   let size = 20;
 
-  function getRows(){ return Array.from(document.querySelectorAll('#lotes table tbody tr:not(.row-filtered)')); }
+  function getRows(){ return Array.from(document.querySelectorAll('#lotes .lot-card:not(.row-filtered)')); }
 
   function render(){
     const rows  = getRows();
@@ -295,11 +323,11 @@ function initLotesPagination(){
     const from  = (page - 1) * size;
     const to    = Math.min(from + size, total);
 
-    // mostrar / ocultar filas
+    // mostrar / ocultar cards
+    document.querySelectorAll('#lotes .lot-card').forEach(c => c.style.display = 'none');
     rows.forEach((r, i) => r.style.display = (i >= from && i < to) ? '' : 'none');
 
     // zebra: posición visual (no DOM) \u2014 replica tr:nth-child(even)
-    rows.forEach((r, i) => r.classList.toggle('row-stripe', i >= from && i < to && (i - from) % 2 !== 0));
 
     // pager-info
     const info = document.querySelector('#lotes .pager-info');
@@ -359,68 +387,50 @@ function initLotesPagination(){
 function initLotesFilters(){
   const sec = document.getElementById('lotes');
   if(!sec) return;
-
-  const inputBuscar = sec.querySelector('.lotes-search-fld input');
+  const inputBuscar  = document.getElementById('lotes-search-input');
   const inputPeriodo = document.getElementById('mp-value');
-  const selectEstado = sec.querySelector('.float-fld-select select');
-  const btnBuscar   = sec.querySelector('.lotes-buscar-btn');
+  const selectEstado = document.getElementById('lotes-estado-select');
+  const btnBuscar    = sec.querySelector('.lotes-buscar-btn:not(.ghost)');
 
   function applyFilters(){
-    const txt  = (inputBuscar  ? inputBuscar.value.trim().toLowerCase()  : '');
-    const per  = (inputPeriodo ? inputPeriodo.value                       : '');
-    const est  = (selectEstado ? selectEstado.value.toLowerCase()         : '');
-
-    const allRows = Array.from(document.querySelectorAll('#lotes table tbody tr'));
-    allRows.forEach(row => {
-      const tds     = row.querySelectorAll('td');
-      if(tds.length < 6) return;
-      const id      = tds[0].textContent.toLowerCase();
-      const archivo = tds[1].textContent.toLowerCase();
-      const periodo = tds[2].textContent.trim();
-      const badge   = tds[5].querySelector('.badge');
-      const bdgCls  = badge ? badge.className : '';
-
+    const txt = inputBuscar  ? inputBuscar.value.trim().toLowerCase() : '';
+    const per = inputPeriodo ? inputPeriodo.value                      : '';
+    const est = selectEstado ? selectEstado.value.toLowerCase()        : '';
+    document.querySelectorAll('#lotes .lot-card').forEach(card => {
+      const id      = (card.dataset.lotId  || '').toLowerCase();
+      const archivo = (card.dataset.file   || '').toLowerCase();
+      const periodo =  card.dataset.period || '';
+      const stCode  =  card.dataset.stateCode || '';
       let match = true;
-      // filtro texto: ID lote o nombre archivo
       if(txt && !id.includes(txt) && !archivo.includes(txt)) match = false;
-      // filtro período
       if(per && periodo !== per) match = false;
-      // filtro estado: valor del select es "l01".."l10", clase del badge es "b-l01".."b-l10"
-      if(est && !bdgCls.includes('b-' + est)) match = false;
-
-      row.classList.toggle('row-filtered', !match);
+      if(est && stCode !== est) match = false;
+      card.classList.toggle('row-filtered', !match);
     });
-
-    // volver a la página 1 después del filtro
-    if(window.lotesRender) window.lotesRender();
+    if(window.lotesRender)     window.lotesRender();
     if(window.updateLotesKPIs) window.updateLotesKPIs();
   }
 
   function clearFilters(){
     if(inputBuscar)  inputBuscar.value  = '';
     if(inputPeriodo) inputPeriodo.value = '';
-    if(selectEstado) selectEstado.value = '';
-    // resetear month picker (display + estado interno)
+    if(selectEstado){ selectEstado.value = ''; selectEstado.dispatchEvent(new Event('change')); }
     const mpDisp = document.getElementById('mp-display');
     if(mpDisp) mpDisp.textContent = 'Todos';
-    document.querySelectorAll('#lotes table tbody tr').forEach(r => r.classList.remove('row-filtered'));
+    document.querySelectorAll('#lotes .lot-card').forEach(c => c.classList.remove('row-filtered'));
     if(window.lotesRender)     window.lotesRender();
     if(window.updateLotesKPIs) window.updateLotesKPIs();
   }
 
-  // exponer para onclicks inline
-  window.lotesApplyFilters  = applyFilters;
-  window.lotesClearFilters  = clearFilters;
-
-  // Botón Buscar
-  if(btnBuscar) btnBuscar.addEventListener('click', applyFilters);
-
-  // Enter en el campo de texto
-  if(inputBuscar) inputBuscar.addEventListener('keydown', e => { if(e.key === 'Enter') applyFilters(); });
-
-  // Filtro inmediato al cambiar período o estado
-  if(inputPeriodo) inputPeriodo.addEventListener('change', applyFilters);
+  // Live filtering
+  if(inputBuscar)  inputBuscar.addEventListener('input',  applyFilters);
   if(selectEstado) selectEstado.addEventListener('change', applyFilters);
+  if(inputPeriodo) inputPeriodo.addEventListener('change', applyFilters);
+  if(inputBuscar)  inputBuscar.addEventListener('keydown', e => { if(e.key === 'Enter') applyFilters(); });
+  if(btnBuscar)    btnBuscar.addEventListener('click', applyFilters);
+
+  window.lotesApplyFilters = applyFilters;
+  window.lotesClearFilters = clearFilters;
 }
 
 // -"?-"?-"? Month Picker (Período) -"?-"?-"?
@@ -516,30 +526,19 @@ function initMonthPicker(){
 
 // -"?-"?-"? KPIs de lotes \u2014 cálculo desde el tbody -"?-"?-"?
 function updateLotesKPIs(){
-  // Contar desde las filas visibles (respeta filtros activos)
-  const rows = Array.from(document.querySelectorAll('#lotes table tbody tr:not(.row-filtered)'));
-
-  let total = rows.length;
-  let enCurso = 0, errores = 0, finalizados = 0;
-
-  rows.forEach(row => {
-    const badge = row.querySelector('.badge');
-    if(!badge) return;
-    const cls = badge.className;
-    // L-01..L-07 -?' en curso
-    if(/b-l0[1-7](\s|$)/.test(cls))  enCurso++;
-    // L-08 -?' completado / finalizado
-    else if(cls.includes('b-l08'))    finalizados++;
-    // L-09 -?' error
-    else if(cls.includes('b-l09'))    errores++;
-    // L-10 Cancelado: no aparece en ningún KPI
+  const rows = Array.from(document.querySelectorAll('#lotes .lot-card:not(.row-filtered)'));
+  let total = rows.length, enProceso = 0, errores = 0, finalizados = 0;
+  rows.forEach(card => {
+    const sc = card.dataset.stateCode || '';
+    if(sc === 'l02' || sc === 'l04' || sc === 'l06') enProceso++;
+    else if(sc === 'l08') finalizados++;
+    else if(sc === 'l09') errores++;
   });
-
   const el = id => document.getElementById(id);
-  if(el('kpi-total'))      el('kpi-total').textContent      = total;
-  if(el('kpi-encurso'))    el('kpi-encurso').textContent    = enCurso;
-  if(el('kpi-errores'))    el('kpi-errores').textContent    = errores;
-  if(el('kpi-finalizados'))el('kpi-finalizados').textContent = finalizados;
+  if(el('kpi-total'))       el('kpi-total').textContent       = total;
+  if(el('kpi-encurso'))     el('kpi-encurso').textContent     = enProceso;
+  if(el('kpi-errores'))     el('kpi-errores').textContent     = errores;
+  if(el('kpi-finalizados')) el('kpi-finalizados').textContent = finalizados;
 }
 window.updateLotesKPIs = updateLotesKPIs;
 // updateLotesKPIs() se llama tras cargar la sección lotes
@@ -561,17 +560,16 @@ const _DRW_ACTION = {
 };
 
 function openDrawer(btn){
-  const tr   = btn.closest('tr');
-  const tds  = tr.querySelectorAll('td');
-  const lotId = tds[0].textContent.trim();
-  const file  = tds[1].textContent.trim();
-  const period= tds[2].textContent.trim();
-  const regs  = tds[3].textContent.trim();
-  const comps = tds[4].textContent.trim();
-  const badge = tds[5].querySelector('.badge');
-  const user  = tds[7].textContent.trim();
-  const date  = tds[8].textContent.trim();
-  const stCode= [...badge.classList].find(c=>/^b-l\d+$/.test(c))?.replace('b-','') || 'l01';
+  const card  = btn.closest('.lot-card');
+  const lotId  = card.dataset.lotId;
+  const file   = card.dataset.file;
+  const period = card.dataset.period;
+  const regs   = card.dataset.regs;
+  const comps  = card.dataset.comps;
+  const user   = card.dataset.user;
+  const date   = card.dataset.date;
+  const stCode = card.dataset.stateCode;  // 'l01'..'l10'
+  const badge  = card.querySelector('.badge');
 
   // cabecera
   document.getElementById('drw-lot-id').textContent   = lotId;
@@ -604,7 +602,7 @@ function openDrawer(btn){
     const el      = document.createElement('div');
     el.className  = 'drw-step';
     const dotCls  = done?'done':isErr?'err':isProc?'proc':cur?'cur':'';
-    const dotTxt  = done?'\u2713':isErr?'\u2022':i;
+    const dotTxt  = done?'\u2713':isErr?'\u2715':i;
     const stTxt   = done?'Completado':isErr?'Error':isProc?'En proceso':'';
     const stCls   = done?'ok':isErr?'err-status':isProc?'proc-status':'';
     el.innerHTML  = `
@@ -681,16 +679,24 @@ function openDrawer(btn){
   else if(_DRW_ACTION[stCode] === 'Completar lote')  actBtn.onclick = openFinalizarModal;
   else                                               actBtn.onclick = null;
 
-  // "Cancelar lote": habilitado solo cuando el lote está en Error (L-09)
-  const cancelBtn = document.querySelector('.drw-btn-cancel');
-  if(cancelBtn) cancelBtn.disabled = (stCode !== 'l09');
+  // "Cancelar lote": visible solo cuando el lote está en Error (L-09)
+  const cancelBtn = document.getElementById('lote-cancel-btn');
+  const actionBtn = document.getElementById('drw-btn-action');
+  const isError   = stCode === 'l09';
+  if(cancelBtn) cancelBtn.classList.toggle('d-none', !isError);
+  // Igualar anchos: cuando hay 2 botones ambos al 50%, si solo hay 1 ocupa el 100%
+  if(cancelBtn && actionBtn){
+    const half = 'calc(50% - 5px)';
+    cancelBtn.style.width = isError ? half : '';
+    actionBtn.style.width = isError ? half : '100%';
+  }
 
-  document.getElementById('drawer-overlay').classList.add('open');
+  document.getElementById('lote-drw-overlay').classList.add('open');
   document.getElementById('lote-drawer').classList.add('open');
 }
 
 function closeDrawer(){
-  document.getElementById('drawer-overlay').classList.remove('open');
+  document.getElementById('lote-drw-overlay').classList.remove('open');
   document.getElementById('lote-drawer').classList.remove('open');
 }
 
@@ -699,7 +705,7 @@ function downloadLoteExcel(){
   const lotFile = document.querySelector('.drawer-filename')?.textContent.trim() || 'lote.xlsx';
   showToast(`Descargando ${lotFile} (${lotId})`);
 }
-document.getElementById('drawer-overlay').addEventListener('click', closeDrawer);
+document.getElementById('lote-drw-overlay').addEventListener('click', closeDrawer);
 
 // -"?-"?-"? Carga dinámica de secciones -"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?
 // Requiere servidor local (VS Code Live Server o `npx serve .`)
@@ -735,6 +741,7 @@ function initLotesComponents(){
 initLotesComponents();
 _sectionInited.add('lotes');
 initCompComponents();
+normalizarBoletaIGV();
 _sectionInited.add('comprobantes');
 initAnulacionesComponents();
 initBandejaComponents();
@@ -1060,7 +1067,7 @@ function openConfirmModal(cfg){
   _confirmConfig = cfg;
   // ícono: asigna clase en lugar de inline styles
   const icon = document.querySelector('#emitirModal .emitir-icon');
-  if(icon) icon.className = `emitir-icon ${cfg.iconClass || ''}`;
+  if(icon) icon.className = 'emitir-icon icon-alert-triangle';
   // textos
   const titleEl = document.querySelector('#emitirModal .emitir-title');
   if(titleEl) titleEl.textContent = cfg.title;
@@ -1068,16 +1075,15 @@ function openConfirmModal(cfg){
   if(subEl) subEl.innerHTML = cfg.sub;
   // botón confirmar
   const btn = document.getElementById('emitir-confirm-btn');
-  if(btn){ btn.className = `btn emitir-confirm-btn${cfg.btnExtra ? ' '+cfg.btnExtra : ''}`; }
-  document.getElementById('emitirModal').classList.add('open');
+  if(btn){ btn.className = 'btn emitir-confirm-btn'; }
+  document.getElementById('emitirModal')?.classList.add('open');
 }
 function openClasificarModal(){
   openConfirmModal({
     iconClass:'icon-warn',
     title:'¿Estás seguro de que deseas clasificar este lote?',
     sub:`Se procesarán los registros del lote <b>${_emitirLotId}</b> aplicando la regla configurada.`,
-    btnExtra:'btn-yellow',
-    toast:`${_emitirLotId} fue enviado a clasificación`
+        toast:`${_emitirLotId} fue enviado a clasificación`
   });
 }
 function openEmitirModal(){
@@ -1085,8 +1091,7 @@ function openEmitirModal(){
     iconClass:'icon-warn',
     title:'¿Estás seguro de que deseas iniciar la emisión de este lote?',
     sub:`Se enviarán los registros clasificados del lote <b>${_emitirLotId}</b> a OSE para continuar con el proceso.`,
-    btnExtra: '',
-    toast:`${_emitirLotId} fue enviado a la OSE correctamente`
+        toast:`${_emitirLotId} fue enviado a la OSE correctamente`
   });
 }
 function openPagarModal(){
@@ -1094,8 +1099,7 @@ function openPagarModal(){
     iconClass:'icon-danger',
     title:'¿Estás seguro de que deseas iniciar la gestion de pagos de este lote?',
     sub:`Se iniciará el pago de los registros habilitados del lote <b>${_emitirLotId}</b>.`,
-    btnExtra:'btn-yellow',
-    toast:`Se inició el proceso de pago para ${_emitirLotId}`
+        toast:`Se inició el proceso de pago para ${_emitirLotId}`
   });
 }
 function openFinalizarModal(){
@@ -1103,26 +1107,26 @@ function openFinalizarModal(){
     iconClass:'icon-danger',
     title:'¿Estás seguro de que deseas finalizar este lote?',
     sub:`Al confirmar, el lote <b>${_emitirLotId}</b> pasará al estado Finalizado y se dará por concluido su procesamiento.`,
-    btnExtra:'btn-yellow',
-    toast:`${_emitirLotId} fue finalizado correctamente`
+        toast:`${_emitirLotId} fue finalizado correctamente`
   });
 }
 function closeEmitirModal(){
-  document.getElementById('emitirModal').classList.remove('open');
+  document.getElementById('emitirModal')?.classList.remove('open');
+
 }
 function confirmAction(){
   if(_confirmConfig.toast) showToast(_confirmConfig.toast);
   closeEmitirModal();
   closeDrawer();
 }
-document.getElementById('emitirModal').addEventListener('click', e=>{
+document.getElementById('emitirModal')?.addEventListener('click', e=>{
   if(e.target.id === 'emitirModal') closeEmitirModal();
 });
 
 // -"?-"?-"? Gestión de Comprobantes -"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?
 
 function updateCompKPIs(){
-  const rows = Array.from(document.querySelectorAll('#comp-table tbody tr:not(.row-filtered)'));
+  const rows = Array.from(document.querySelectorAll('#comprobantes .comp-card:not(.row-filtered)'));
   let total = rows.length, obs = 0, rech = 0, fin = 0;
   rows.forEach(row => {
     const badge = row.querySelector('[data-state]');
@@ -1142,7 +1146,7 @@ window.updateCompKPIs = updateCompKPIs;
 
 function initCompPagination(){
   let page = 1, size = 20;
-  function getRows(){ return Array.from(document.querySelectorAll('#comp-table tbody tr:not(.row-filtered)')); }
+  function getRows(){ return Array.from(document.querySelectorAll('#comprobantes .comp-card:not(.row-filtered)')); }
   function render(){
     const rows = getRows(), total = rows.length;
     if(!total) return;
@@ -1182,8 +1186,6 @@ function initCompPagination(){
 }
 
 function initCompFilters(){
-  const sec = document.getElementById('comp-table');
-  if(!sec) return;
   const inpBuscar  = document.getElementById('comp-search');
   const selTipo    = document.getElementById('comp-tipo');
   const selPeriodo = document.getElementById('comp-periodo');
@@ -1192,51 +1194,45 @@ function initCompFilters(){
   const btnBuscar  = document.getElementById('comp-buscar-btn');
   const btnLimpiar = document.getElementById('comp-limpiar-btn');
 
-  // Columnas: 0=ID Lote | 1=RUC | 2=Tipo | 3=Serie | 4=Correlativo
-  //           5=Periodo | 6=Ubigeo | 7=IGV | 8=Total | 9=Detracción
-  //           10=Fase | 11=Estado badge | 12=Progreso | 13=Fecha emisión | 14=Acciones
   function apply(){
     const txt     = inpBuscar  ? inpBuscar.value.trim().toLowerCase() : '';
-    const tipo    = selTipo    ? selTipo.value    : '';
-    const periodo = selPeriodo ? selPeriodo.value : '';
-    const fase    = selFase    ? selFase.value    : '';
-    const estado  = selEstado  ? selEstado.value  : '';
+    const tipoF   = selTipo    ? selTipo.value    : '';
+    const periodoF= selPeriodo ? selPeriodo.value : '';
+    const faseF   = selFase    ? selFase.value    : '';
+    const estadoF = selEstado  ? selEstado.value  : '';
 
-    Array.from(document.querySelectorAll('#comp-table tbody tr')).forEach(row => {
-      const tds = row.querySelectorAll('td');
-      if(tds.length < 12) return;
-
-      const lotid   = tds[0].textContent.toLowerCase();
-      const ruc     = tds[1].textContent.toLowerCase();
-      const storeid = tds[2].textContent.toLowerCase();
-      const tp      = tds[3].textContent.trim();
-      const serie   = tds[4].textContent.toLowerCase();
-      const corr    = tds[5].textContent.toLowerCase();
-      const per     = tds[6].textContent.trim();
-      const faseVal = tds[11].textContent.trim();
-      const badge   = tds[12].querySelector('[data-state]');
-      const st      = badge ? badge.dataset.state : '';
+    document.querySelectorAll('#comprobantes .comp-card').forEach(card => {
+      const compId    = (card.querySelector('.cc-comp-id')?.textContent || '').toLowerCase();
+      const loteVal   = (card.dataset.lote   || '').toLowerCase();
+      const rucVal    = (card.dataset.ruc    || '').toLowerCase();
+      const storeVal  = (card.dataset.store  || '').toLowerCase();
+      const serieVal  = (card.dataset.serie  || '').toLowerCase();
+      const corrVal   = (card.dataset.corr   || '').toLowerCase();
+      const nroComp   = (serieVal + '-' + corrVal); // ej: f001-00001001
+      const tipoVal   = card.dataset.tipo    || '';
+      const periodoVal= card.dataset.period  || '';
+      const faseVal   = card.dataset.fase    || '';
+      const stateVal  = card.dataset.state   || '';
 
       let m = true;
-      if(txt && !lotid.includes(txt) && !ruc.includes(txt) && !storeid.includes(txt) && !serie.includes(txt) && !corr.includes(txt)) m = false;
-      if(tipo    && tp      !== tipo)    m = false;
-      if(periodo && per     !== periodo) m = false;
-      if(fase    && faseVal !== fase)    m = false;
-      if(estado  && st      !== estado)  m = false;
-
-      row.classList.toggle('row-filtered', !m);
+      if(txt && !compId.includes(txt) && !loteVal.includes(txt) && !rucVal.includes(txt) && !storeVal.includes(txt) && !nroComp.includes(txt) && !serieVal.includes(txt) && !corrVal.includes(txt)) m = false;
+      if(tipoF   && tipoVal    !== tipoF)   m = false;
+      if(periodoF&& periodoVal !== periodoF) m = false;
+      if(faseF   && faseVal    !== faseF)   m = false;
+      if(estadoF && stateVal   !== estadoF) m = false;
+      card.classList.toggle('row-filtered', !m);
     });
     if(window.compRender)     window.compRender();
     if(window.updateCompKPIs) window.updateCompKPIs();
   }
 
   function clear(){
-    if(inpBuscar)  inpBuscar.value  = '';
-    if(selTipo)  { selTipo.value    = ''; selTipo.dispatchEvent(new Event('change',{bubbles:false})); }
-    if(selPeriodo){ selPeriodo.value = ''; selPeriodo.dispatchEvent(new Event('change',{bubbles:false})); }
-    if(selFase)  { selFase.value    = ''; selFase.dispatchEvent(new Event('change',{bubbles:false})); }
-    if(selEstado){ selEstado.value  = ''; selEstado.dispatchEvent(new Event('change',{bubbles:false})); }
-    document.querySelectorAll('#comp-table tbody tr').forEach(r => r.classList.remove('row-filtered'));
+    if(inpBuscar)  inpBuscar.value = '';
+    if(selTipo)    { selTipo.value = '';    selTipo.dispatchEvent(new Event('change',{bubbles:false})); }
+    if(selPeriodo) { selPeriodo.value = ''; selPeriodo.dispatchEvent(new Event('change',{bubbles:false})); }
+    if(selFase)    { selFase.value = '';    selFase.dispatchEvent(new Event('change',{bubbles:false})); }
+    if(selEstado)  { selEstado.value = '';  selEstado.dispatchEvent(new Event('change',{bubbles:false})); }
+    document.querySelectorAll('#comprobantes .comp-card').forEach(c => c.classList.remove('row-filtered'));
     if(window.compRender)     window.compRender();
     if(window.updateCompKPIs) window.updateCompKPIs();
   }
@@ -1245,10 +1241,22 @@ function initCompFilters(){
   if(btnBuscar)  btnBuscar.addEventListener('click', apply);
   if(btnLimpiar) btnLimpiar.addEventListener('click', clear);
   if(inpBuscar)  inpBuscar.addEventListener('keydown', e => { if(e.key === 'Enter') apply(); });
+  if(inpBuscar)  inpBuscar.addEventListener('input', apply);
   if(selTipo)    selTipo.addEventListener('change', apply);
   if(selPeriodo) selPeriodo.addEventListener('change', apply);
   if(selFase)    selFase.addEventListener('change', apply);
   if(selEstado)  selEstado.addEventListener('change', apply);
+}
+
+function normalizarBoletaIGV() {
+  document.querySelectorAll('#comprobantes .comp-card').forEach(card => {
+    if (card.dataset.tipo !== 'Boleta') return;
+    const totalEl  = card.querySelector('.cc-monto-total');
+    const mValEls  = card.querySelectorAll('.cc-monto-row .cc-monto-val');
+    if (!totalEl || mValEls.length < 2) return;
+    mValEls[0].textContent = 'S/ 0.00';          // IGV → siempre cero
+    mValEls[1].textContent = totalEl.textContent; // Base → igual al total
+  });
 }
 
 function initCompComponents(){
@@ -1268,63 +1276,17 @@ function initCompComponents(){
   let _nextStoreId = 100021;
   const _rucStores = {};
   Object.entries(_STORE_MAP).forEach(([r,s]) => { _rucStores[r] = s; });
-  document.querySelectorAll('#comp-table tbody tr').forEach(row => {
-    const tds = row.querySelectorAll('td');
-    if(tds.length < 2) return;
-    const r = tds[1].textContent.trim();
-    if(!_rucStores[r]){
-      const count = 1 + (parseInt(r.slice(-1)||0) % 2); // 1 o 2 tiendas
-      _rucStores[r] = Array.from({length:count}, () => String(_nextStoreId++));
-    }
-  });
+
   const _storeCounters = {};
-  document.querySelectorAll('#comp-table tbody tr').forEach(row => {
-    const tds = row.querySelectorAll('td');
-    if(tds.length < 2) return;
-    const ruc = tds[1].textContent.trim();
-    const stores = _rucStores[ruc] || [String(_nextStoreId++)];
-    if(_storeCounters[ruc] === undefined) _storeCounters[ruc] = 0;
-    const storeId = stores[_storeCounters[ruc] % stores.length];
-    _storeCounters[ruc]++;
-    const td = document.createElement('td');
-    td.className = 'mono-sm';
-    td.textContent = storeId;
-    tds[1].insertAdjacentElement('afterend', td);
-  });
+
 
   initCompPagination();
   initCompFilters();
   updateCompKPIs();
 
-  // Limpiar Serie/Correlativo para filas en fase Carga (C-01..C-04)
-  const CARGA_STATES = new Set(['C-01','C-02','C-03','C-04']);
-  document.querySelectorAll('#comp-table tbody tr').forEach(row => {
-    const tds = row.querySelectorAll('td');
-    if(tds.length < 13) return;
-    const badge = tds[12].querySelector('[data-state]');
-    if(badge && CARGA_STATES.has(badge.dataset.state)){
-      tds[4].textContent = '-';
-      tds[5].textContent = '-';
-    }
-  });
 
-  // Reasignar ID Lote: máximo 4 distintos por período
-  const LOT_MAP = {
-    '2026-07': ['LOT-000067','LOT-000068','LOT-000069','LOT-000070'],
-    '2026-08': ['LOT-000071','LOT-000072','LOT-000073','LOT-000074'],
-    '2026-09': ['LOT-000075','LOT-000076','LOT-000077','LOT-000078'],
-  };
-  const idx = {};
-  document.querySelectorAll('#comp-table tbody tr').forEach(row => {
-    const tds = row.querySelectorAll('td');
-    if(tds.length < 6) return;
-    const per  = tds[5].textContent.trim();
-    const lots = LOT_MAP[per];
-    if(!lots) return;
-    if(idx[per] === undefined) idx[per] = 0;
-    tds[0].textContent = lots[idx[per] % 4];
-    idx[per]++;
-  });
+
+
 
   // Ordenar filas por ID Lote descendente (mayor = más reciente, arriba primero)
   const tbody = document.querySelector('#comp-table tbody');
@@ -1372,9 +1334,27 @@ const _CD_REPROCESAR = {
   'P-04': 'Reprocesar Pago',
 };
 
+let _lastCompBtn = null; // referencia al botón "Ver detalles" del comprobante activo
 function openCompDetalle(btn){
   _lastCompBtn = btn;
-  const row = btn.closest('tr');
+  const card = btn.closest('.comp-card');
+  const row  = card; // compat alias
+  // read data from comp-card dataset
+  const lotId  = card.dataset.lote;
+  const ruc    = card.dataset.ruc;
+  const storeId= card.dataset.store;
+  const tipo   = card.dataset.tipo;
+  const serie  = card.dataset.serie;
+  const corr   = card.dataset.corr;
+  const per    = card.dataset.period;
+  const ubigeo = card.dataset.ubigeo;
+  const igv    = card.dataset.base;
+  const total  = card.dataset.total;
+  const detrac = card.dataset.detrac;
+  const fase   = card.dataset.fase;
+  const fecha  = card.dataset.fecha;
+  const st     = card.dataset.state;
+  const loteId = lotId;
   // Desactivar modo edición si venía de bandeja
   const drw = document.getElementById('comp-drw');
   if(drw) drw.classList.remove('drw-edit-mode');
@@ -1382,23 +1362,10 @@ function openCompDetalle(btn){
     el.removeAttribute('contenteditable');
   });
   document.getElementById('comp-drw-guardar')?.classList.add('d-none');
-  const tds = row.querySelectorAll('td');
 
-  const ruc    = tds[1]?.textContent.trim()  || '-';
-  const tipo   = tds[3]?.textContent.trim()  || '-';
-  const serie  = tds[4]?.textContent.trim()  || '-';
-  const corr   = tds[5]?.textContent.trim()  || '-';
-  const per    = tds[6]?.textContent.trim()  || '-';
-  const ubigeo = tds[7]?.textContent.trim()  || '-';
-  const igv    = tds[8]?.textContent.trim()  || '-';
-  const total  = tds[9]?.textContent.trim()  || '-';
-  const detrac = tds[10]?.textContent.trim() || '-';
-  const fase   = tds[11]?.textContent.trim() || '-';
-  const badge  = tds[12]?.querySelector('[data-state]');
-  const st     = badge?.dataset.state || '';
-  const stText = badge?.textContent.trim() || '-';
-  const fecha  = tds[14]?.textContent.trim() || '-';
 
+  const badge  = card.querySelector('.badge-2.lc-estado');
+  const stText = badge?.textContent.trim() || st || '-';
   const cancelSt = row.dataset.cancellationStatus || 'NONE';
 
   // Alerta amber: visible si hay anulación en curso
@@ -1407,8 +1374,17 @@ function openCompDetalle(btn){
   const nombre    = _AGENT_NAMES[ruc] || ruc;
   const serieCorr = (serie !== '-' && corr !== '-') ? `${serie}-${corr}` : '-';
 
+  // Generar fecha de emisión desde el periodo (ej: "2026-07" → "15/07/2026")
+  const fechaEmision = (() => {
+    if(!per || !per.includes('-')) return '-';
+    const [y, m] = per.split('-');
+    const dia = String(5 + (parseInt(ruc.slice(-2),10) % 20)).padStart(2,'0');
+    return `${dia}/${m}/${y}`;
+  })();
+  const fechaPago = (fecha && fecha !== '\u2014' && fecha !== '-') ? fecha : '-';
+
   // Header drawer
-  document.getElementById('comp-drw-cargada').textContent = `Fecha cargada: ${fecha}`;
+  document.getElementById('comp-drw-cargada').textContent = `Fecha cargada: ${fechaEmision}`;
   document.getElementById('comp-drw-nombre').textContent  = nombre;
   document.getElementById('comp-drw-serie').textContent   = serieCorr;
   document.getElementById('comp-drw-fase').textContent    = fase;
@@ -1475,7 +1451,7 @@ function openCompDetalle(btn){
   setA('cdta-ose',           ruc.startsWith('20998') ? 'RAMGAST' : 'BIZLINKS');
   setA('cdta-detrac-acc',    fbDetracAcc);
   setA('cdta-created',       '01/01/2022');
-  setA('cdta-updated',       fecha);
+  setA('cdta-updated',       fechaEmision);
 
   // -"?-"? Datos del comprobante tab -"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?
   const _ENTIDAD_MAP = {
@@ -1539,8 +1515,6 @@ function openCompDetalle(btn){
     holder: nombre,
   };
 
-  const loteId   = tds[0]?.textContent.trim() || '-';
-  const storeId  = tds[2]?.textContent.trim() || '-';
   const [ubDpto, ubProv, ubDist] = _UBIGEO_MAP[ubigeo] || ['Lima','Lima','Lima'];
   const hasDetrac = detrac && detrac !== '-';
   const opType  = hasDetrac ? '1001 \u2014 Sujeta a detracción' : '0101 \u2014 Venta interna';
@@ -1561,7 +1535,7 @@ function openCompDetalle(btn){
   set('cdtc-serie',       serie);
   set('cdtc-corr',        corr);
   set('cdtc-corrkey',     (ruc !== '-' && serie !== '-' && corr !== '-') ? `${ruc}#${serie}#${corr}` : '-');
-  set('cdtc-fecha',       fecha);
+  set('cdtc-fecha',       fechaEmision);
   set('cdtc-per',         per);
   set('cdtc-optype',      opType);
   set('cdtc-storeid',     storeId);
@@ -1590,7 +1564,7 @@ function openCompDetalle(btn){
   set('cdtc-disc',        'S/ 0.00');
   set('cdtc-ose',         ruc.startsWith('20998') ? 'RAMGAST' : 'BIZLINKS');
   set('cdtc-intentos',    ['C-06','C-07','C-09'].includes(st) ? '3' : '1');
-  set('cdtc-lastquery',   hasQuery ? fecha : '-');
+  set('cdtc-lastquery',   hasQuery ? fechaEmision : '-');
   set('cdtc-queryresult', _QUERY_RESULT[st] || '-');
   set('cdtc-approved',    approvedStates.has(st) ? 'Sí' : (st === 'C-13' ? 'No \u2014 bloqueado' : '-'));
   set('cdtc-cancelst',    _CANCEL_LABEL[cancelSt] || cancelSt);
@@ -1636,7 +1610,7 @@ function openCompDetalle(btn){
           <span class="cdstep-name">${i+1}. ${name}</span>
           <span class="cdstep-status ${stCls}">${stTxt}</span>
         </div>
-        <div class="cdstep-date">${fecha} · 09:14 am</div>
+        <div class="cdstep-date">${fechaEmision} · 09:14 am</div>
       </div>`;
     stepsEl.appendChild(div);
   });
@@ -1672,7 +1646,7 @@ function openCompDetalle(btn){
   }
 
   // Botones PDF/XML: C-10 en adelante (incluyendo C-11 anulado)
-  const SUNAT_PASS   = new Set(['C-10','C-11','C-12','C-13','C-14','C-15','C-16','C-17']);
+  const SUNAT_PASS   = new Set(['C-08','C-09','C-10','C-11','C-12','C-13','C-14','C-15','C-16','C-17']);
   // Botón anular: solo estados elegibles según spec 06 (excluye C-11)
   const ANUL_ELIGIBLE = new Set(['C-10','C-12','C-13','C-14','C-15','C-16','C-17']);
   const showBtns = SUNAT_PASS.has(st) || !!_CD_REPROCESAR[st];
@@ -1716,9 +1690,9 @@ const _COMP_STATE_MAP = {
   'C-03':[0,'Carga Observado','err'], 'C-04':[1,'Pendiente',''],
   'C-05':[1,'En proceso','proc'], 'C-06':[1,'Observado','err'],
   'C-07':[1,'Error técnico','err'],'C-08':[2,'Pendiente',''],
-  'C-09':[2,'Rechazado','err'], 'C-10':[3,'Pendiente',''],
+  'C-09':[2,'Rechazado','err'], 'C-10':[2,'Sunat Observado','err'],
   'C-11':[2,'Documento Cerrado',''],
-  'C-12':[3,'Observado','err'], 'C-13':[3,'En proceso','proc'],
+  'C-12':[3,'Sunat Aprobado',''], 'C-13':[3,'En proceso','proc'],
   'C-14':[3,'En proceso','proc'],  'C-15':[3,'En proceso','proc'],
   'C-16':[4,'Pendiente',''], 'C-17':[5,'Completado','ok'],
 };
@@ -1920,25 +1894,8 @@ function initAnulFilters(){
 }
 
 function initAnulacionesComponents(){
-  // Inyectar Store ID en la columna después de RUC
-  const _ANUL_STORE = {
-    '20481230000':'100001','20567890123':'100004','20484445556':'100006',
-    '10987654321':'100010','20112233445':'100011','20998877665':'100013',
-  };
-  let _anulNextStore = 100030;
-  const _anulRucStore = {..._ANUL_STORE};
-  document.querySelectorAll('#anul-table tbody tr').forEach(row => {
-    const tds = row.querySelectorAll('td');
-    if(tds.length < 1) return;
-    const ruc = tds[0].textContent.trim();
-    if(!_anulRucStore[ruc]) _anulRucStore[ruc] = String(_anulNextStore++);
-    const td = document.createElement('td');
-    td.className = 'mono-sm';
-    td.textContent = _anulRucStore[ruc];
-    tds[0].insertAdjacentElement('afterend', td);
-  });
 
-  initAnulPagination();
+    initAnulPagination();
   initAnulFilters();
   updateAnulKPIs();
 }
@@ -1980,8 +1937,6 @@ function openAnulDetalle(btn){
   const total  = tds[6]?.textContent.trim() || '-';
   const fase   = tds[7]?.textContent.trim() || '-';
   const badge  = tds[8]?.querySelector('[data-anul-state]');
-  const st     = badge?.dataset.anulState || '';
-  const stText = badge?.textContent.trim() || '-';
   const fecha  = tds[10]?.textContent.trim() || '-';
 
   const nombre    = _AGENT_NAMES[ruc] || ruc;
@@ -2084,7 +2039,7 @@ function openAnulDetalle(btn){
           <span class="cdstep-name">${i+1}. ${name}</span>
           <span class="cdstep-status ${stCls}">${stTxt}</span>
         </div>
-        <div class="cdstep-date">${fecha} · 09:14 am</div>
+        <div class="cdstep-date">${fechaEmision} · 09:14 am</div>
       </div>`;
     stepsEl.appendChild(div);
   });
@@ -2143,7 +2098,6 @@ function anulDrwTab(btn, tabId){
 }
 
 // -"?-"? Modal Iniciar Anulación -"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?-"?
-let _lastCompBtn = null; // referencia al botón "Ver detalles" del comprobante activo
 function openAnulacionModal() {
   // Cierra el drawer de comprobante
   document.getElementById('comp-drw-overlay')?.classList.remove('open');
@@ -2316,7 +2270,7 @@ function initBandejaComponents(){
 
 function openBandejaNCDetalle(btn){
   const row=btn.closest('tr'), tds=row.querySelectorAll('td');
-  const ruc=tds[1]?.textContent.trim()||'-', serie=tds[4]?.textContent.trim()||'-';
+  const ruc=ruc, serie=serie;
   const corr=tds[5]?.textContent.trim()||'-', per=tds[6]?.textContent.trim()||'-';
   const total=tds[7]?.textContent.trim()||'-', fase=tds[8]?.textContent.trim()||'-';
   const badge=tds[9]?.querySelector('[data-state]');
@@ -2399,7 +2353,7 @@ function openBandejaDetalle(btn){
   const badge    = tds[9]?.querySelector('[data-state]');
   const st       = badge?.dataset.state || '';
   const stText   = badge?.textContent.trim() || '-';
-  const storeId  = tds[2]?.textContent.trim() || '-';
+
   const loteId   = tds[0]?.textContent.trim() || '-';
   const serieCorr = (serie !== '-' && corr !== '-') ? serie+'-'+corr : '-';
   const motivo   = row.dataset.motivo || '';;
@@ -2498,7 +2452,7 @@ function openBandejaDetalle(btn){
   });
 
   // Botones footer
-  const SUNAT_PASS = new Set(['C-10','C-11','C-12','C-13','C-14','C-15','C-16','C-17']);
+  const SUNAT_PASS = new Set(['C-08','C-09','C-10','C-11','C-12','C-13','C-14','C-15','C-16','C-17']);
   const amberShown2 = cancelSt === 'IN_PROGRESS';
   const dlBtns  = document.getElementById('comp-drw-dl-btns');
   const footer  = document.getElementById('comp-drw-footer');
@@ -2662,8 +2616,7 @@ function applyDateBadges(tableSelector){
 // ── Programación en muted para estados finales ──────────────
 function applyMutedProg(tableSelector, stateColIdx, progColIdx, mutedCheck){
   const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
-  document.querySelectorAll(tableSelector+' tbody tr').forEach(row=>{
-    const tds = row.querySelectorAll('td');
+  document.querySelectorAll(tableSelector+' tbody tr').forEach(row=>{    const tds = row.querySelectorAll('td');
     if(tds.length <= Math.max(stateColIdx, progColIdx)) return;
     const badge    = tds[stateColIdx].querySelector('[data-state]');
     const stateVal = badge ? badge.dataset.state : '';
@@ -3084,7 +3037,7 @@ function openPppDetalle(btn){
   const tds = row.querySelectorAll('td');
   // Cols: 0=ID lote|1=Periodo|2=Total|3=SUNAT|4=Obs|5=Pend|6=Prog|7=Estado|8=Fecha|9=Acc
   const id    = tds[0]?.textContent.trim() || '-';
-  const per   = tds[1]?.textContent.trim() || '-';
+  const per   = ruc;
   const total = tds[2]?.textContent.trim() || '-';
   const sunat = tds[3]?.textContent.trim() || '-';
   const obs   = tds[4]?.textContent.trim() || '-';
@@ -3646,4 +3599,66 @@ function mantHandleUpload(inp){
   const name = inp.files[0].name;
   inp.value = '';
   showToast(`Archivo "${name}" cargado correctamente`);
+}
+// ── Configuración (clave-valor) ───────────────────────────
+function openConfigModal(editData){
+  document.getElementById('cfg-modal-title').textContent = editData ? 'Editar parámetro' : 'Nuevo parámetro';
+  document.getElementById('cfg-input-clave').value  = editData ? editData.clave : '';
+  document.getElementById('cfg-input-valor').value  = editData ? editData.valor : '';
+  document.getElementById('cfg-input-desc').value   = editData ? editData.desc  : '';
+  document.getElementById('cfg-input-cat').value    = editData ? editData.cat   : 'GENERAL';
+  document.getElementById('cfg-input-clave').readOnly = !!editData;
+  document.getElementById('configModal').classList.add('open');
+}
+function closeConfigModal(){
+  document.getElementById('configModal').classList.remove('open');
+}
+function guardarConfigParam(){
+  const clave = document.getElementById('cfg-input-clave').value.trim().toUpperCase();
+  const valor = document.getElementById('cfg-input-valor').value.trim();
+  const desc  = document.getElementById('cfg-input-desc').value.trim();
+  const cat   = document.getElementById('cfg-input-cat').value;
+  if(!clave || !valor){ showToast('La clave y el valor son obligatorios'); return; }
+  // Agregar fila a la tabla
+  const tbody = document.querySelector('#mant-cfg-table tbody');
+  const catClass = {'EMISION':'b-kas','PAGOS':'b-blue','INTEGRACION':'b-kas','GENERAL':'b-kas'}[cat] || 'b-kas';
+  const today = new Date().toISOString().slice(0,10);
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td class="mono-sm">${clave}</td><td class="mono-sm">${valor}</td><td class="aud-detalle">${desc}</td><td><span class="badge-2 ${catClass}">${cat}</span></td><td class="mono-sm">${today}</td><td><div class="act-btns"><button class="btn sm ghost" onclick="openConfigEditor(this)">Editar</button></div></td>`;
+  tbody.appendChild(tr);
+  closeConfigModal();
+  showToast('Parámetro guardado correctamente');
+  if(window.mantCfgPageRender) window.mantCfgPageRender();
+}
+function openConfigEditor(btn){
+  const tds = btn.closest('tr').querySelectorAll('td');
+  openConfigModal({
+    clave: tds[0].textContent.trim(),
+    valor: tds[1].textContent.trim(),
+    desc:  tds[2].textContent.trim(),
+    cat:   tds[3].querySelector('[data-state], span')?.textContent.trim() || 'GENERAL'
+  });
+}function _loadRulesSummary(){
+  const boolLabel = v => v === 'true' ? 'Sí' : 'No';
+  const set = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
+  set('nr-emitir-facturas', boolLabel(getCfgValue('CLASIF_EMITIR_FACTURAS','true')));
+  set('nr-emitir-boletas',  boolLabel(getCfgValue('CLASIF_EMITIR_BOLETAS','false')));
+  set('nr-seg-plata',       boolLabel(getCfgValue('CLASIF_SEG_PLATA','true')));
+  set('nr-seg-base',        boolLabel(getCfgValue('CLASIF_SEG_BASE','false')));
+  set('nr-umbral',          'S/ ' + getCfgValue('DETRAC_UMBRAL_PEN','700'));
+  set('nr-pct-base',        getCfgValue('DETRAC_PCT_BASE','90') + '%');
+  set('nr-pct-det',         getCfgValue('DETRAC_PCT_DETRACCION','10') + '%');
+  set('nr-cod-det',         getCfgValue('DETRAC_CODIGO','024'));
+  set('nr-metodo-pago',     getCfgValue('DETRAC_METODO_PAGO','005'));
+  set('nr-leyenda',         getCfgValue('DETRAC_LEYENDA','2006'));
+  // Colapsar el detalle al cargar
+  document.getElementById('nlm-rules-detail')?.classList.add('d-none');
+  document.querySelector('.nlm-rules-toggle')?.classList.remove('open');
+}
+function toggleRulesSummary(btn){
+  const detail = document.getElementById('nlm-rules-detail');
+  if(!detail) return;
+  const isOpen = !detail.classList.contains('d-none');
+  detail.classList.toggle('d-none', isOpen);
+  btn.classList.toggle('open', !isOpen);
 }
